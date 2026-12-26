@@ -41,3 +41,18 @@ NOT TESTED — requires a dedicated test share and office network.
 
 ## Deployment decision
 These blockers do not invalidate the hosted CI result. They do prevent approval for replacing the eight production GoodSync tasks. Keep GoodSync unchanged until both blockers are resolved and the dedicated office tests pass.
+
+## Updated scope after user decisions — 2026-12-26
+- Immediate On-Folders-Connect trigger is not required; periodic reconciliation is acceptable, within a maximum 12-hour catch-up window.
+- MD5/checksum verification is not required.
+- Historical versions and deleted-file recovery are not required.
+- Source deletions must still not propagate to the backup destination (additive backup mode).
+
+## Additional source watcher finding
+The watcher retries unavailable roots every 30 seconds. Before this change, a successfully reattached watcher did not queue a reconciliation for changes made while the root was unavailable. A minimal fix has now been committed on the test branch: when a previously unavailable watch is successfully re-established, its affected backup pairs are queued for a sync. A dedicated test creates a previously missing source folder, adds a file while unavailable, and expects a backup request after the watcher reconnects.
+
+## Remaining important gap
+The destination Seagate volume still is not bound to a stable volume identity. The next design should prefer a Windows volume GUID path (or an equivalent stable identifier) so the same physical volume is found under a different drive letter and a different disk assigned the old letter is rejected. This needs Windows-specific tests before any office installation.
+
+## Reconciliation cadence
+The user accepts up to half a day for catch-up. The current project has logon/unlock and daily/monthly scheduled runs; it does not yet demonstrate a 12-hour periodic reconciliation trigger. Add the simplest twice-daily/12-hour scheduled reconciliation only if required after reviewing the current GoodSync job triggers.
