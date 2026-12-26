@@ -151,6 +151,52 @@ public class WatchAndScheduleTests : IDisposable
     }
 
     [Fact]
+    public async Task A_modified_source_file_triggers_a_new_backup_request()
+    {
+        var config = WatchConfig(SyncDirection.ToRight, out string left, out _);
+        var clock = new FakeClock();
+        int raised = 0;
+        using var watcher = new ChangeWatcher(() => clock.Now);
+        watcher.Due += _ => Interlocked.Increment(ref raised);
+        watcher.Configure(config);
+
+        string path = Path.Combine(left, "existing.txt");
+        await File.WriteAllTextAsync(path, "first version");
+        Assert.True(await Eventually(() => watcher.HasPendingChanges), "the initial file creation was not noticed");
+
+        clock.Advance(TimeSpan.FromSeconds(10));
+        Assert.True(await Eventually(() => Volatile.Read(ref raised) == 1), "the initial change did not become due");
+
+        await File.WriteAllTextAsync(path, "second version with different content");
+        Assert.True(await Eventually(() => watcher.HasPendingChanges), "the file modification was not noticed");
+
+        clock.Advance(TimeSpan.FromSeconds(10));
+        Assert.True(await Eventually(() => Volatile.Read(ref raised) == 2), "the modified file did not trigger a second backup request");
+    }
+
+    [Fact]
+    public async Task A_source_file_deletion_is_detected_as_a_change_for_additive_backup_reconciliation()
+    {
+        var config = WatchConfig(SyncDirection.ToRight, out string left, out _);
+        var clock = new FakeClock();
+        int raised = 0;
+        using var watcher = new ChangeWatcher(() => clock.Now);
+        watcher.Due += _ => Interlocked.Increment(ref raised);
+        watcher.Configure(config);
+
+        string path = Path.Combine(left, "source-only-delete.txt");
+        await File.WriteAllTextAsync(path, "the backup copy must remain");
+        Assert.True(await Eventually(() => watcher.HasPendingChanges));
+        clock.Advance(TimeSpan.FromSeconds(10));
+        Assert.True(await Eventually(() => Volatile.Read(ref raised) == 1));
+
+        File.Delete(path);
+        Assert.True(await Eventually(() => watcher.HasPendingChanges), "the source deletion event was not noticed");
+        clock.Advance(TimeSpan.FromSeconds(10));
+        Assert.True(await Eventually(() => Volatile.Read(ref raised) == 2));
+    }
+
+    [Fact]
     public async Task Changes_on_the_receiving_side_of_a_one_way_pair_do_not_start_a_sync()
     {
         // Otherwise the sync's own copying would set off the next sync, for ever.
