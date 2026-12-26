@@ -4,54 +4,65 @@
 
 - Repository: Richard-929/COAKING-FileSync-Test
 - Branch: coaking/validation-baseline
-- Tested commit: 3511e5a5ece0ac0a3bbc1ba1ae3066e91bd0744b
-- Pull-request workflow: https://github.com/Richard-929/COAKING-FileSync-Test/actions/runs/51903481298
-- Push workflow: https://github.com/Richard-929/COAKING-FileSync-Test/actions/runs/51903476644
+- Tested code commit: 713ed0ae1e811fa1e239e5a0657d771cd53765e8
+- Latest CI after test and report changes: 51921674212
+- Workflow: https://github.com/Richard-929/COAKING-FileSync-Test/actions/runs/51921674212
 - Runner: GitHub-hosted Windows
 - Release build: passed
 - Compiler warnings: 0
 - Compiler errors: 0
-- xUnit total: 523
-- Passed: 523
+- xUnit total: 524
+- Passed: 524
 - Failed: 0
 
 ## COAKING-specific behavior covered
-
-- Eight independent one-way backup pairs do not cross-contaminate.
+- Eight independent one-way additive backup pairs do not cross-contaminate.
 - New files are copied.
 - Modified files trigger a new watcher backup request.
 - Source deletion is detected by the watcher, while additive backup mode retains the destination copy.
 - Source rename keeps the old backup name and copies the new name.
 - Missing source paths do not clear non-empty mirror destinations.
-- Unicode and large-file contents are verified with SHA-256.
+- Unicode and large-file contents are verified with SHA-256 in tests (this is test validation, not a requirement to ship MD5 features).
 - Repeated reconciliation after missed changes is idempotent.
 - An unavailable pair does not prevent an independent pair from copying.
+- A previously unavailable watched folder is retried; when it returns, the affected backup pair is queued for reconciliation.
+
+## User-approved scope
+- Eight one-way backup jobs.
+- Monitor mapped network drive folders for changes; backup new/modified files.
+- A delay up to half a day is acceptable.
+- Source deletion must not delete the destination backup copy.
+- PC restart or share reconnection may be handled by later reconciliation.
+- Immediate On-Folders-Connect trigger is not required.
+- MD5/checksum feature is not required.
+- Historical versions are not required.
+- Destination must follow the same Seagate Hub when its drive letter changes; a different disk assigned the old letter must be rejected.
+- Simple logs and failure notifications.
+- No two-way sync, cloud storage, or complex conflict handling.
 
 ## What this proves
-
-The fork builds on a hosted Windows runner and all 523 xUnit tests pass. The added watcher tests now separately cover file modification and source deletion event detection on local temporary Windows directories.
+The fork builds on a hosted Windows runner and all 524 xUnit tests pass. The added tests cover local Windows file-watcher events and recovery after a previously unavailable local source folder returns.
 
 ## What remains unproven
-
 Hosted CI does not prove:
 - FileSystemWatcher reliability on the actual mapped SMB drive in the user's Windows sign-in session.
-- Mapped-drive visibility when the application starts at sign-in.
-- SMB disconnect/reconnect and recovery behavior on the office network.
+- Mapped-drive visibility when the app starts at sign-in.
+- SMB disconnect/reconnect behavior on the office network.
 - Physical Seagate Hub identity and recognition after drive-letter changes.
 - USB removal/reinsertion and wrong-disk protection.
 - Reboot recovery against the real eight source folders and target drive.
-- Any GoodSync feature that has not yet been inventoried from the user's actual eight job settings.
+- The exact settings of all eight current GoodSync jobs; these still need to be inventoried before claiming full feature parity.
 
-## Current deployment blockers
+## Deployment blockers
+1. Destination volume identity: current FolderSync source checks whether a drive letter is ready. It does not bind the configured destination to a stable physical volume identity or follow the same volume after a drive-letter change.
+2. Office mapped-drive test: local FileSystemWatcher tests do not establish SMB notification reliability or mapped-drive visibility at user logon.
+3. GoodSync job inventory: only partial context is available. Exact source/target, triggers, filters, and per-job deletion/backup settings for all eight jobs are not confirmed.
 
-1. Destination drive identity: current PathUtil.DriveAvailable checks whether the drive letter is ready; it does not bind a configured destination to a stable physical volume identity. A different disk assigned the same letter could be mistaken for the expected target. Same Seagate disk appearing under a new letter is not automatically found.
-2. Mapped SMB monitoring: current watcher uses FileSystemWatcher and retries unavailable roots every 30 seconds. Existing hosted tests use local temporary folders; mapped network change notifications and logon mapping visibility require office validation.
-3. GoodSync baseline inventory: the exact settings of all eight current jobs are not yet documented. Do not assume unverified GoodSync features are unused.
+## Recommendation
+FolderSync is the leading free, MIT-licensed candidate for the simplified one-way backup requirement. Do not yet replace GoodSync. First:
+1. Obtain/export the eight GoodSync job settings and map them to eight additive FolderSync pairs.
+2. Add the smallest possible destination-volume identity mechanism, preferably using a Windows volume GUID path so the same Seagate volume remains addressable after drive-letter changes; block writes if the expected volume is absent.
+3. Test on a dedicated office SMB test share and a disposable folder on the Seagate Hub.
+4. Run the candidate alongside GoodSync in a non-destructive comparison period, then decide migration.
 
-## Recommended next step
-
-Do not add more general-purpose features. First inventory the eight GoodSync jobs and determine the exact behaviors to retain. Then, on a dedicated office test folder, verify mapped-drive monitoring and reconnect behavior, and implement only the minimal volume-identity check needed for the Seagate destination.
-
-## Safety decision
-
-Do not migrate or disable GoodSync based on hosted CI alone. Keep the eight production jobs unchanged until the mapped-drive and removable-drive tests pass and the GoodSync job inventory is complete.
+No production GoodSync configuration has been changed. No office hardware tests have been performed.
