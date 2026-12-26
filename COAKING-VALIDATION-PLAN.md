@@ -117,3 +117,19 @@ These are documented product capabilities, NOT confirmation that the user's eigh
 2. Reconnect trigger: FolderSync retries watcher roots every 30 seconds and has logon/scheduled reconciliation, but does not clearly match GoodSync's On Folders Connect behavior.
 3. MD5/checksum verification: GoodSync offers it; FolderSync's normal transfer path currently relies primarily on Robocopy size/time comparison. Ask user only if the current GoodSync jobs have checksum comparison enabled.
 4. File-change monitoring: FolderSync has a watcher, but actual mapped network drive notifications still require office testing.
+
+## User-approved feature trade-offs — 2026-12-26
+- Folder reconnect: no immediate connect-event trigger is required; periodic reconciliation is acceptable, provided it reliably catches missed changes within the user's accepted window (up to half a day).
+- MD5/checksum verification: not required for this deployment.
+- Historical versions / deleted-file recovery: not required. Keep additive backup behavior so source deletions do not delete destination copies; no version-retention subsystem is needed.
+- Retain the requirement to identify the same Seagate Hub when its drive letter changes, and block writes to a different disk assigned the former letter.
+
+## Simplified acceptance target
+1. Eight one-way additive backup jobs.
+2. Watch the eight mapped source folders while the app is running in the user's Windows session.
+3. Copy new and changed files automatically; delay up to half a day is acceptable.
+4. Source deletion does not delete the destination backup copy.
+5. After PC restart, mapped-drive restoration, or destination-drive reconnection, a periodic/startup reconciliation catches missed files.
+6. Identify the Seagate Hub by stable volume identity, not only by drive letter.
+7. Simple logs and failure notification.
+8. No MD5 feature, historical versions, two-way sync, or immediate On-Folders-Connect trigger is required.
