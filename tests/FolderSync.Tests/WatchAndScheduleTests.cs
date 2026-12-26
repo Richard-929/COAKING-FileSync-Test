@@ -296,6 +296,37 @@ public class WatchAndScheduleTests : IDisposable
     }
 
     [Fact]
+    public async Task A_missing_watched_folder_is_reconciled_when_it_returns()
+    {
+        string left = Path.Combine(_root, "late-network-share");
+        string right = Path.Combine(_root, "destination");
+        Directory.CreateDirectory(right);
+
+        var config = new SyncConfig
+        {
+            SyncOnChange = true,
+            SyncOnChangeDelaySeconds = 5,
+            Pairs = { new SyncPair { Name = "Recovered mapped folder", Left = left, Right = right } },
+        };
+
+        var due = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var watcher = new ChangeWatcher();
+        watcher.Due += _ => due.TrySetResult(true);
+        watcher.Configure(config);
+
+        Assert.Equal((1, 0), watcher.Counts);
+
+        Directory.CreateDirectory(left);
+        await File.WriteAllTextAsync(Path.Combine(left, "changed-while-offline.txt"), "must be backed up");
+
+        Task completed = await Task.WhenAny(due.Task, Task.Delay(TimeSpan.FromSeconds(45)));
+        Assert.Same(due.Task, completed);
+        Assert.True(due.Task.IsCompletedSuccessfully,
+            "the folder was watched again but its offline-period changes were not queued for backup");
+        Assert.Equal((1, 1), watcher.Counts);
+    }
+
+    [Fact]
     public void Pairs_that_share_a_sending_folder_share_one_watch()
     {
         // Three mirrors of the same Documents folder need one watcher, and all three become due together.
