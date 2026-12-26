@@ -134,4 +134,64 @@ public sealed class CoakingValidationTests : IDisposable
         Assert.Equal(Convert.ToHexString(SHA256.HashData(sourceBytes)),
                      Convert.ToHexString(SHA256.HashData(destinationBytes)));
     }
+    [Fact]
+    public async Task Deleting_a_source_file_does_not_delete_its_backup_copy()
+    {
+        string source = Path.Combine(_root, "delete-source");
+        string destination = Path.Combine(_root, "delete-destination");
+        Directory.CreateDirectory(source);
+        Directory.CreateDirectory(destination);
+        string sourceFile = Path.Combine(source, "keep-in-backup.txt");
+        string destinationFile = Path.Combine(destination, "keep-in-backup.txt");
+        await File.WriteAllTextAsync(sourceFile, "backup must survive source deletion");
+
+        var config = Config(new SyncPair
+        {
+            Name = "COAKING additive backup",
+            Left = source,
+            Right = destination,
+            Direction = SyncDirection.ToRight,
+            Mirror = false,
+        });
+
+        Assert.True((await new SyncEngine(config).RunAsync()).Success);
+        File.Delete(sourceFile);
+        Assert.True((await new SyncEngine(config).RunAsync()).Success);
+
+        Assert.False(File.Exists(sourceFile));
+        Assert.True(File.Exists(destinationFile));
+        Assert.Equal("backup must survive source deletion", await File.ReadAllTextAsync(destinationFile));
+    }
+
+    [Fact]
+    public async Task Renaming_a_source_file_keeps_old_backup_and_copies_new_name()
+    {
+        string source = Path.Combine(_root, "rename-source");
+        string destination = Path.Combine(_root, "rename-destination");
+        Directory.CreateDirectory(source);
+        Directory.CreateDirectory(destination);
+        string oldSource = Path.Combine(source, "old-name.txt");
+        string oldBackup = Path.Combine(destination, "old-name.txt");
+        string newBackup = Path.Combine(destination, "new-name.txt");
+        await File.WriteAllTextAsync(oldSource, "original content");
+
+        var config = Config(new SyncPair
+        {
+            Name = "COAKING rename backup",
+            Left = source,
+            Right = destination,
+            Direction = SyncDirection.ToRight,
+            Mirror = false,
+        });
+
+        Assert.True((await new SyncEngine(config).RunAsync()).Success);
+        File.Move(oldSource, Path.Combine(source, "new-name.txt"));
+        Assert.True((await new SyncEngine(config).RunAsync()).Success);
+
+        Assert.True(File.Exists(oldBackup));
+        Assert.True(File.Exists(newBackup));
+        Assert.Equal("original content", await File.ReadAllTextAsync(oldBackup));
+        Assert.Equal("original content", await File.ReadAllTextAsync(newBackup));
+    }
+
 }
