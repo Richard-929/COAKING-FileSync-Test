@@ -129,8 +129,9 @@ public sealed class CoakingValidationTests : IDisposable
         Assert.True(result.Success, string.Join(Environment.NewLine, result.Targets.Select(t => t.Note)));
         Assert.True(File.Exists(destinationFile));
         Assert.Equal(new FileInfo(sourceFile).Length, new FileInfo(destinationFile).Length);
-        Assert.Equal(
-            Convert.ToHexString(await SHA256.HashDataAsync(File.OpenRead(sourceFile))),
-            Convert.ToHexString(await SHA256.HashDataAsync(File.OpenRead(destinationFile))));
+        byte[] sourceBytes = await File.ReadAllBytesAsync(sourceFile);
+        byte[] destinationBytes = await File.ReadAllBytesAsync(destinationFile);
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(sourceBytes)),
+                     Convert.ToHexString(SHA256.HashData(destinationBytes)));
     }
 }
