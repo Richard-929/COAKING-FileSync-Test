@@ -52,6 +52,41 @@ public class PathUtilTests
     }
 
     [Fact]
+    public void System_drive_can_be_resolved_to_a_stable_volume_guid_path()
+    {
+        string original = Path.Combine(Environment.SystemDirectory, "Windows");
+        string? volumePath = PathUtil.ToVolumeGuidPath(original);
+
+        Assert.NotNull(volumePath);
+        Assert.True(PathUtil.IsVolumeGuidPath(volumePath!));
+        Assert.True(Directory.Exists(volumePath!));
+        Assert.True(PathUtil.DriveAvailable(volumePath!));
+    }
+
+    [Theory]
+    [InlineData(@"\\?\Volume{12345678-1234-1234-1234-123456789abc}\")]
+    [InlineData(@"\\?\volume{AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE}\folder")]
+    public void IsVolumeGuidPath_accepts_volume_guid_roots(string path)
+    {
+        Assert.True(PathUtil.IsVolumeGuidPath(path));
+    }
+
+    [Theory]
+    [InlineData(@"C:\folder")]
+    [InlineData(@"\\server\share\folder")]
+    [InlineData("")]
+    public void IsVolumeGuidPath_rejects_drive_unc_and_blank_paths(string path)
+    {
+        Assert.False(PathUtil.IsVolumeGuidPath(path));
+    }
+
+    [Fact]
+    public void ToVolumeGuidPath_does_not_convert_unc_paths()
+    {
+        Assert.Null(PathUtil.ToVolumeGuidPath(@"\\server\share\folder"));
+    }
+
+    [Fact]
     public void DriveAvailable_accepts_the_system_drive()
     {
         string systemDrive = Path.GetPathRoot(Environment.SystemDirectory)!;
