@@ -89,3 +89,31 @@ A green hosted CI run does not prove mapped SMB or physical USB behavior.
 
 ## Operational implication for COAKING
 The simplest viable configuration, if the remaining hardware checks pass, is: FolderSync starts at user sign-in and remains in the tray; real-time watch is enabled for the eight mapped source folders; changes are debounced before copying; a daily/logon reconciliation catches changes missed while the PC was off or a share was unavailable; destination is checked before any write. No mirror mode, no source-delete propagation, and no historical versions.
+
+## GoodSync official feature baseline — 2026-12-26
+Official GoodSync manual documents these relevant job-level controls:
+- Job type: Backup Left to Right or Backup Right to Left (one-way), or two-way sync.
+- Propagate Deletions: enabled by default; can be disabled for one-way backup.
+- Auto triggers: On File Change, On Folders Connect, On GoodSync Start, Periodically (On Timer), On Logoff, On Schedule, and unattended execution.
+- On File Change: supports Windows local file systems and Windows network shares, with caveats for NAS devices that do not report change notifications correctly.
+- On Folders Connect: checks folder availability about every 3 minutes; removable-volume insertion/ejection can accelerate detection.
+- Portable Paths: =VolumeName:\\folder identifies a removable volume by its volume label rather than drive letter.
+- File comparison can optionally use MD5 checksums; checksum verification after copy is also available.
+- Job-level filters, left/right folder options, and scripts/reporting are available.
+- GoodSync can retain deleted/replaced files in its _gsdata_/_saved_ folder when Recycled/History is enabled.
+
+These are documented product capabilities, NOT confirmation that the user's eight jobs currently use each feature. The actual eight job settings remain the baseline to inventory.
+
+## Candidate gap assessment from source review
+- FolderSync one-way additive backup can meet the basic no-delete behavior.
+- FolderSync real-time monitoring is optional and requires the app to stay running in the tray.
+- FolderSync currently has no demonstrated equivalent to GoodSync Portable Paths. It checks whether a drive letter is ready, but does not resolve a destination by volume label or stable volume GUID.
+- FolderSync has logon/unlock and daily/monthly scheduling, but no equivalent documented dedicated On Folders Connect job trigger; its watcher retries inaccessible roots every 30 seconds and scheduled/logon reconciliation can catch up.
+- FolderSync uses Robocopy size/time comparison with /FFT; current code does not demonstrate GoodSync-equivalent MD5 compare-and-verify as a standard sync setting.
+- GoodSync's advanced features such as block-level transfer, open-file/VSS handling, scripts, and detailed filters should only be treated as required if the user's current jobs actually use them.
+
+## Current candidate gaps to present to user
+1. Removable destination follows its volume when drive letter changes: FolderSync lacks this today. Proposed simple route is a portable volume path or a stable Windows volume GUID path; do not invent a complicated disk-management subsystem.
+2. Reconnect trigger: FolderSync retries watcher roots every 30 seconds and has logon/scheduled reconciliation, but does not clearly match GoodSync's On Folders Connect behavior.
+3. MD5/checksum verification: GoodSync offers it; FolderSync's normal transfer path currently relies primarily on Robocopy size/time comparison. Ask user only if the current GoodSync jobs have checksum comparison enabled.
+4. File-change monitoring: FolderSync has a watcher, but actual mapped network drive notifications still require office testing.
