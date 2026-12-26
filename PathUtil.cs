@@ -5,7 +5,6 @@ namespace FolderSync;
 
 public static class PathUtil
 {
-    private const uint FileNameNormalized = 0;
     private const int VolumeNameBufferLength = 1024;
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -69,7 +68,7 @@ public static class PathUtil
     public static bool IsVolumeGuidPath(string path)
     {
         if (string.IsNullOrWhiteSpace(path)) return false;
-        return path.StartsWith(@"\\?\\Volume{", StringComparison.OrdinalIgnoreCase)
+        return path.StartsWith(@"\\?\Volume{", StringComparison.OrdinalIgnoreCase)
             && path.IndexOf('}', StringComparison.Ordinal) is int end
             && end > 11
             && (path.Length == end + 1 || path[end + 1] == '\\');
@@ -89,7 +88,7 @@ public static class PathUtil
             string full = Path.GetFullPath(path);
             string? root = Path.GetPathRoot(full);
             if (string.IsNullOrEmpty(root)) return false;
-            if (root.StartsWith(@"\\\\", StringComparison.Ordinal)) return Directory.Exists(root);
+            if (root.StartsWith(@"\\", StringComparison.Ordinal)) return Directory.Exists(root);
             return new DriveInfo(root).IsReady;
         }
         catch { return false; }
