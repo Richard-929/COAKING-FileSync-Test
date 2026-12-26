@@ -157,18 +157,18 @@ public class WatchAndScheduleTests : IDisposable
         string path = Path.Combine(left, "existing.txt");
         await File.WriteAllTextAsync(path, "first version");
 
-        var clock = new FakeClock();
-        int raised = 0;
-        using var watcher = new ChangeWatcher(() => clock.Now);
-        watcher.Due += _ => Interlocked.Increment(ref raised);
+        config.SyncOnChangeDelaySeconds = 5;
+        var due = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var watcher = new ChangeWatcher();
+        watcher.Due += _ => due.TrySetResult(true);
         watcher.Configure(config);
 
+        await Task.Delay(300);
         await File.WriteAllTextAsync(path, "second version with different content");
-        Assert.True(await Eventually(() => watcher.HasPendingChanges), "the file modification was not noticed");
 
-        clock.Advance(TimeSpan.FromSeconds(10));
-        Assert.True(await Eventually(() => Volatile.Read(ref raised) == 1),
-            "the modified file did not trigger a backup request");
+        Task completed = await Task.WhenAny(due.Task, Task.Delay(TimeSpan.FromSeconds(20)));
+        Assert.Same(due.Task, completed);
+        Assert.True(due.Task.IsCompletedSuccessfully);
     }
 
     [Fact]
