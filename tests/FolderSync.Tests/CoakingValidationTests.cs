@@ -135,6 +135,33 @@ public sealed class CoakingValidationTests : IDisposable
                      Convert.ToHexString(SHA256.HashData(destinationBytes)));
     }
     [Fact]
+    public async Task Robocopy_can_write_to_a_destination_expressed_as_a_volume_guid_path()
+    {
+        string source = Path.Combine(_root, "volume-guid-source");
+        string destination = Path.Combine(_root, "volume-guid-destination");
+        Directory.CreateDirectory(source);
+        Directory.CreateDirectory(destination);
+        await File.WriteAllTextAsync(Path.Combine(source, "volume-guid-check.txt"), "stable volume path");
+
+        string? stableDestination = PathUtil.ToVolumeGuidPath(destination);
+        Assert.NotNull(stableDestination);
+        Assert.True(PathUtil.IsVolumeGuidPath(stableDestination!));
+
+        var result = await new SyncEngine(Config(new SyncPair
+        {
+            Name = "Volume GUID destination",
+            Left = source,
+            Right = stableDestination!,
+            Direction = SyncDirection.ToRight,
+            Mirror = false,
+        })).RunAsync();
+
+        Assert.True(result.Success, string.Join(Environment.NewLine, result.Targets.Select(t => t.Note)));
+        Assert.Equal("stable volume path",
+            await File.ReadAllTextAsync(Path.Combine(stableDestination!, "volume-guid-check.txt")));
+    }
+
+    [Fact]
     public async Task Deleting_a_source_file_does_not_delete_its_backup_copy()
     {
         string source = Path.Combine(_root, "delete-source");
