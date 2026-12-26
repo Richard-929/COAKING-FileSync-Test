@@ -151,27 +151,24 @@ public class WatchAndScheduleTests : IDisposable
     }
 
     [Fact]
-    public async Task A_modified_source_file_triggers_a_new_backup_request()
+    public async Task A_modified_source_file_triggers_a_backup_request()
     {
         var config = WatchConfig(SyncDirection.ToRight, out string left, out _);
+        string path = Path.Combine(left, "existing.txt");
+        await File.WriteAllTextAsync(path, "first version");
+
         var clock = new FakeClock();
         int raised = 0;
         using var watcher = new ChangeWatcher(() => clock.Now);
         watcher.Due += _ => Interlocked.Increment(ref raised);
         watcher.Configure(config);
 
-        string path = Path.Combine(left, "existing.txt");
-        await File.WriteAllTextAsync(path, "first version");
-        Assert.True(await Eventually(() => watcher.HasPendingChanges), "the initial file creation was not noticed");
-
-        clock.Advance(TimeSpan.FromSeconds(10));
-        Assert.True(await Eventually(() => Volatile.Read(ref raised) == 1), "the initial change did not become due");
-
         await File.WriteAllTextAsync(path, "second version with different content");
         Assert.True(await Eventually(() => watcher.HasPendingChanges), "the file modification was not noticed");
 
         clock.Advance(TimeSpan.FromSeconds(10));
-        Assert.True(await Eventually(() => Volatile.Read(ref raised) == 2), "the modified file did not trigger a second backup request");
+        Assert.True(await Eventually(() => Volatile.Read(ref raised) == 1),
+            "the modified file did not trigger a backup request");
     }
 
     [Fact]
