@@ -76,3 +76,16 @@ Evaluate a simple, one-way, real-time backup replacement for the current GoodSyn
 ## Reporting
 Every test report must distinguish PASS, FAIL, NOT TESTED, and BLOCKED.
 A green hosted CI run does not prove mapped SMB or physical USB behavior.
+
+## Source-code review notes — 2026-12-26
+- Real-time monitoring is optional in FolderSync and is OFF by default; it must be enabled in Settings.
+- The watcher uses FileSystemWatcher and waits for the source folder to be quiet for 15 seconds to 10 minutes (the implementation clamps the value to 5–3600 seconds; the UI presets are 15 seconds through 10 minutes).
+- The app must remain running in the Windows notification area for continuous monitoring. Closing the main window keeps it in the tray; fully exiting the app stops watching.
+- If a watched root is unavailable, the watcher retries to establish it every 30 seconds.
+- Scheduled logon/unlock tasks run as the current user with an InteractiveToken. This is favorable for mapped drives created in that user's session, but the actual mapped-drive visibility must be verified on the office PC.
+- The project also supports daily/monthly scheduled sync and missed-run recovery through Windows Task Scheduler. Startup/logon reconciliation is available, but it does not replace validation of the mapped drive's availability at logon.
+- Current destination drive detection checks whether the drive letter is ready. It does NOT bind the destination to a stable physical volume identity. A drive-letter change to the same Seagate disk is not automatically resolved by the current implementation.
+- Existing GitHub CI uses temporary local directories. It cannot establish SMB notification reliability, mapped-drive logon visibility, or USB identity/reconnect behavior.
+
+## Operational implication for COAKING
+The simplest viable configuration, if the remaining hardware checks pass, is: FolderSync starts at user sign-in and remains in the tray; real-time watch is enabled for the eight mapped source folders; changes are debounced before copying; a daily/logon reconciliation catches changes missed while the PC was off or a share was unavailable; destination is checked before any write. No mirror mode, no source-delete propagation, and no historical versions.
