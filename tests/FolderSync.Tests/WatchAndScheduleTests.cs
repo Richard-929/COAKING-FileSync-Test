@@ -151,6 +151,49 @@ public class WatchAndScheduleTests : IDisposable
     }
 
     [Fact]
+    public async Task A_modified_source_file_triggers_a_backup_request()
+    {
+        var config = WatchConfig(SyncDirection.ToRight, out string left, out _);
+        string path = Path.Combine(left, "existing.txt");
+        await File.WriteAllTextAsync(path, "first version");
+
+        config.SyncOnChangeDelaySeconds = 5;
+        var due = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var watcher = new ChangeWatcher();
+        watcher.Due += _ => due.TrySetResult(true);
+        watcher.Configure(config);
+
+        await Task.Delay(300);
+        await File.WriteAllTextAsync(path, "second version with different content");
+
+        Task completed = await Task.WhenAny(due.Task, Task.Delay(TimeSpan.FromSeconds(20)));
+        Assert.Same(due.Task, completed);
+        Assert.True(due.Task.IsCompletedSuccessfully);
+    }
+
+    [Fact]
+    public async Task A_source_file_deletion_is_detected_as_a_change_for_additive_backup_reconciliation()
+    {
+        var config = WatchConfig(SyncDirection.ToRight, out string left, out _);
+        var clock = new FakeClock();
+        int raised = 0;
+        using var watcher = new ChangeWatcher(() => clock.Now);
+        watcher.Due += _ => Interlocked.Increment(ref raised);
+        watcher.Configure(config);
+
+        string path = Path.Combine(left, "source-only-delete.txt");
+        await File.WriteAllTextAsync(path, "the backup copy must remain");
+        Assert.True(await Eventually(() => watcher.HasPendingChanges));
+        clock.Advance(TimeSpan.FromSeconds(10));
+        Assert.True(await Eventually(() => Volatile.Read(ref raised) == 1));
+
+        File.Delete(path);
+        Assert.True(await Eventually(() => watcher.HasPendingChanges), "the source deletion event was not noticed");
+        clock.Advance(TimeSpan.FromSeconds(10));
+        Assert.True(await Eventually(() => Volatile.Read(ref raised) == 2));
+    }
+
+    [Fact]
     public async Task Changes_on_the_receiving_side_of_a_one_way_pair_do_not_start_a_sync()
     {
         // Otherwise the sync's own copying would set off the next sync, for ever.
@@ -250,6 +293,37 @@ public class WatchAndScheduleTests : IDisposable
 
         Assert.Equal((1, 0), watcher.Counts);
         Assert.StartsWith("Watching 0 of 1 folder;", watcher.StatusText);
+    }
+
+    [Fact]
+    public async Task A_missing_watched_folder_is_reconciled_when_it_returns()
+    {
+        string left = Path.Combine(_root, "late-network-share");
+        string right = Path.Combine(_root, "destination");
+        Directory.CreateDirectory(right);
+
+        var config = new SyncConfig
+        {
+            SyncOnChange = true,
+            SyncOnChangeDelaySeconds = 5,
+            Pairs = { new SyncPair { Name = "Recovered mapped folder", Left = left, Right = right } },
+        };
+
+        var due = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var watcher = new ChangeWatcher();
+        watcher.Due += _ => due.TrySetResult(true);
+        watcher.Configure(config);
+
+        Assert.Equal((1, 0), watcher.Counts);
+
+        Directory.CreateDirectory(left);
+        await File.WriteAllTextAsync(Path.Combine(left, "changed-while-offline.txt"), "must be backed up");
+
+        Task completed = await Task.WhenAny(due.Task, Task.Delay(TimeSpan.FromSeconds(45)));
+        Assert.Same(due.Task, completed);
+        Assert.True(due.Task.IsCompletedSuccessfully,
+            "the folder was watched again but its offline-period changes were not queued for backup");
+        Assert.Equal((1, 1), watcher.Counts);
     }
 
     [Fact]

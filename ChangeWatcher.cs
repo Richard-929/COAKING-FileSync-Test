@@ -334,8 +334,19 @@ public sealed class ChangeWatcher : IDisposable
 
             if (down.Count > 0)
             {
-                foreach (var watch in down) TryStart(watch);
-                if (down.Any(w => w.Watcher is not null)) StatusChanged?.Invoke();
+                bool recovered = false;
+                foreach (var watch in down)
+                {
+                    TryStart(watch);
+                    if (watch.Watcher is not null)
+                    {
+                        // The folder may have changed while it was unavailable. Reconcile it once
+                        // access returns; reattaching FileSystemWatcher alone would miss those changes.
+                        _debouncer.Touch(watch.PairKeys, _clock());
+                        recovered = true;
+                    }
+                }
+                if (recovered) StatusChanged?.Invoke();
             }
 
             if (due.Count > 0) Due?.Invoke(due);

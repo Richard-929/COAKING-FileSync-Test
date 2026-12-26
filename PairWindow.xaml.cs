@@ -158,6 +158,12 @@ public partial class PairWindow : Window
             return;
         }
 
+        // Store local-volume paths by their Windows volume GUID rather than a drive letter.
+        // This lets the same physical destination remain addressable if Windows assigns it another
+        // letter. Network/mapped paths are left unchanged when Windows cannot resolve a local volume.
+        left = PathUtil.ToVolumeGuidPath(left) ?? left;
+        right = PathUtil.ToVolumeGuidPath(right) ?? right;
+
         _pair.Name = NameBox.Text.Trim().Length > 0 ? NameBox.Text.Trim() : SyncPair.SuggestName(left, right);
         _pair.Left = left;
         _pair.Right = right;
